@@ -1,0 +1,6 @@
+{
+  "name": "星河圣诞树 · 记忆画廊",
+  "description": "深墨绿夜空下的交互式3D粒子圣诞树，支持螺旋拍立得相框、自定义文字与图片替换、手势识别控制、自动轮播与温暖背景音乐。",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

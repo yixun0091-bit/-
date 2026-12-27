@@ -1,0 +1,143 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Verified owner gate: only the creator's verified Google account can publish/modify shared content
+    function isOwner() {
+      return isSignedIn()
+        && request.auth.token.email == 'yixun0091@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidImageDataUrl(val) {
+      return val is string
+        && val.size() <= 700000
+        && (
+          val == ''
+          || (
+            val.size() >= 24
+            && (
+              val[0:23] == 'data:image/jpeg;base64,'
+              || val[0:22] == 'data:image/png;base64,'
+              || val[0:23] == 'data:image/webp;base64,'
+            )
+          )
+        );
+    }
+
+    function isValidTreeMeta(data) {
+      return data.keys().hasAll([
+          'titleText',
+          'letterSalutation',
+          'letterBody',
+          'letterSignature',
+          'letterDateText',
+          'ownerUid',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'titleText',
+          'letterSalutation',
+          'letterBody',
+          'letterSignature',
+          'letterDateText',
+          'ownerUid',
+          'updatedAt'
+        ])
+        && data.titleText is string && data.titleText.size() <= 60
+        && data.letterSalutation is string && data.letterSalutation.size() <= 40
+        && data.letterBody is string && data.letterBody.size() <= 1200
+        && data.letterSignature is string && data.letterSignature.size() <= 32
+        && data.letterDateText is string && data.letterDateText.size() <= 32
+        && data.ownerUid is string && data.ownerUid == request.auth.uid && data.ownerUid.size() <= 128
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidTreePhoto(data) {
+      return data.keys().hasAll([
+          'photoId',
+          'caption',
+          'subtitle',
+          'imageDataUrl',
+          'ownerUid',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'photoId',
+          'caption',
+          'subtitle',
+          'imageDataUrl',
+          'ownerUid',
+          'updatedAt'
+        ])
+        && data.photoId is int && data.photoId >= 1 && data.photoId <= 30
+        && data.caption is string && data.caption.size() <= 60
+        && data.subtitle is string && data.subtitle.size() <= 60
+        && isValidImageDataUrl(data.imageDataUrl)
+        && data.ownerUid is string && data.ownerUid == request.auth.uid && data.ownerUid.size() <= 128
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // Shared website title & ending letter paper (public read for link viewers, owner-only write)
+    match /treeMeta/{docId} {
+      allow get: if isValidId(docId) && docId == 'shared';
+      allow create: if isOwner() && isValidId(docId) && docId == 'shared' && isValidTreeMeta(incoming());
+      allow update: if isOwner()
+        && isValidId(docId)
+        && docId == 'shared'
+        && isValidTreeMeta(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleText',
+          'letterSalutation',
+          'letterBody',
+          'letterSignature',
+          'letterDateText',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner() && isValidId(docId) && docId == 'shared';
+    }
+
+    // Per-slot Polaroid caption & optional compressed replacement image (public read, owner-only write)
+    match /treePhotos/{photoId} {
+      allow get: if isValidId(photoId);
+      allow list: if resource.data.photoId is int && resource.data.photoId >= 1 && resource.data.photoId <= 30;
+      allow create: if isOwner()
+        && isValidId(photoId)
+        && isValidTreePhoto(incoming())
+        && string(incoming().photoId) == photoId;
+      allow update: if isOwner()
+        && isValidId(photoId)
+        && isValidTreePhoto(incoming())
+        && incoming().photoId == existing().photoId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'caption',
+          'subtitle',
+          'imageDataUrl',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner() && isValidId(photoId);
+    }
+  }
+}
