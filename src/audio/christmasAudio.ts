@@ -6,7 +6,10 @@
  * 3) Graceful Web Audio chime fallback only if the MP3 ever fails to load/decode.
  */
 
-export const DEFAULT_BGM_URL = `${import.meta.env.BASE_URL}assets/aistudio/____-_____b4b981ac.mp3`;
+export const DEFAULT_BGM_URL =
+  typeof window !== 'undefined' && typeof document !== 'undefined'
+    ? new URL('media/bgm.mp3', document.baseURI).href
+    : `${import.meta.env.BASE_URL}media/bgm.mp3`;
 
 const NOTE_HZ: Record<string, number> = {
   C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.0, A3: 220.0, B3: 246.94,
@@ -75,7 +78,7 @@ export class BackgroundMusicEngine {
     this.activeUrl = defaultUrl;
     this.audioEl = new Audio();
     this.audioEl.loop = true;
-    this.audioEl.preload = 'auto';
+    this.audioEl.preload = 'metadata';
     this.audioEl.src = defaultUrl;
     this.audioEl.volume = this.volume;
     this.audioEl.addEventListener('error', this.handleAudioError);

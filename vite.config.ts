@@ -40,6 +40,24 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      chunkSizeWarningLimit: 1200,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/three')) return 'three-core';
+            if (id.includes('node_modules/@react-three') || id.includes('node_modules/postprocessing')) {
+              return 'three-r3f';
+            }
+            if (id.includes('node_modules/firebase')) return 'firebase';
+            if (id.includes('node_modules/@mediapipe')) return 'mediapipe';
+            if (id.includes('node_modules/react') || id.includes('node_modules/lucide-react')) {
+              return 'vendor';
+            }
+          },
+        },
+      },
+    },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
