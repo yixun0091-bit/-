@@ -1,10 +1,10 @@
 import type { EndingLetterContent, PhotoItem, TitlePlacement, TreeOffset } from '../types';
 import { DEFAULT_PHOTOS } from '../data/defaultPhotos';
 
-const STORAGE_KEY_CAPTIONS = 'galaxy_xmas_captions_v3';
+const STORAGE_KEY_CAPTIONS = 'galaxy_xmas_captions_v4';
 const STORAGE_KEY_LAYOUT = 'galaxy_xmas_layout_v1';
 const STORAGE_KEY_ENDING_LETTER = 'galaxy_xmas_ending_letter_v2';
-const PHOTO_KEY_PREFIX = 'v2_';
+const PHOTO_KEY_PREFIX = 'v3_';
 const DB_NAME = 'galaxy_xmas_media_v1';
 const STORE_PHOTOS = 'photos';
 const STORE_AUDIO = 'audio';

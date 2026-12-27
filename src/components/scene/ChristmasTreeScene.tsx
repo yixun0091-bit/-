@@ -22,7 +22,7 @@ export interface SceneControllerProps {
   mode: TreeMode;
   photos: PhotoItem[];
   showPhotos: boolean;
-  focusedPhotoId: number | null;
+  focusedPhotoIds: number[];
   handState: HandControlState;
   treeOffset: TreeOffset;
   onSelectPhoto: (id: number) => void;
@@ -40,7 +40,7 @@ function InnerScene({
   mode,
   photos,
   showPhotos,
-  focusedPhotoId,
+  focusedPhotoIds,
   handState,
   treeOffset,
   onSelectPhoto,
@@ -81,7 +81,7 @@ function InnerScene({
     if (pinchToggleTick === lastPinchTickRef.current) return;
     lastPinchTickRef.current = pinchToggleTick;
 
-    if (focusedPhotoId !== null) {
+    if (focusedPhotoIds.length > 0) {
       onClearFocus();
       return;
     }
@@ -111,7 +111,7 @@ function InnerScene({
     if (bestId !== null) {
       onSelectPhoto(bestId);
     }
-  }, [pinchToggleTick, focusedPhotoId, photos, showPhotos, camera, onSelectPhoto, onClearFocus]);
+  }, [pinchToggleTick, focusedPhotoIds, photos, showPhotos, camera, onSelectPhoto, onClearFocus]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -141,7 +141,7 @@ function InnerScene({
     if (!grp) return;
 
     // Gentle panorama spin when tree is idle & no photo is focused
-    const pauseSpin = focusedPhotoId !== null;
+    const pauseSpin = focusedPhotoIds.length > 0;
     if (handState.active && handState.handDetected) {
       const desiredYaw = handState.palmX * 1.45;
       const desiredPitch = THREE.MathUtils.clamp(-handState.palmY * 0.32, -0.35, 0.35);
@@ -228,8 +228,8 @@ function InnerScene({
         <group
           ref={treeGroupRef}
           onClick={(e) => {
-            // Clicking empty tree space while focused does nothing accidental
-            if (focusedPhotoId !== null && e.object.type === 'Group') {
+            // Clicking empty tree space while focused closes the active focus
+            if (focusedPhotoIds.length > 0 && e.object.type === 'Group') {
               onClearFocus();
             }
           }}
@@ -246,13 +246,16 @@ function InnerScene({
             {photos.map((photo, index) => {
               const anchor = anchors[index];
               if (!anchor) return null;
+              const fIdx = focusedPhotoIds.indexOf(photo.id);
               return (
                 <PolaroidCard
                   key={photo.id}
                   photo={photo}
                   anchor={anchor}
                   morphRef={morphRef}
-                  isFocused={focusedPhotoId === photo.id}
+                  isFocused={fIdx >= 0}
+                  focusIndex={fIdx}
+                  focusCount={focusedPhotoIds.length}
                   visible={showPhotos}
                   treeGroupRef={treeGroupRef}
                   onSelect={onSelectPhoto}
@@ -310,7 +313,7 @@ export function ChristmasTreeScene(props: SceneControllerProps) {
           powerPreference: 'high-performance',
         }}
         onPointerMissed={() => {
-          if (props.focusedPhotoId !== null) {
+          if (props.focusedPhotoIds.length > 0) {
             props.onClearFocus();
           }
         }}

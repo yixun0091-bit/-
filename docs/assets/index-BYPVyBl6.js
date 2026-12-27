@@ -11465,42 +11465,42 @@ var DEFAULT_PHOTOS = [
 		id: 1,
 		filename: "1.jpg",
 		defaultUrl: resolveMediaUrl("media/01.jpg"),
-		caption: "",
+		caption: "刚相处拍立得下的搞怪照片",
 		subtitle: ""
 	},
 	{
 		id: 2,
 		filename: "2.jpg",
 		defaultUrl: resolveMediaUrl("media/02.jpg"),
-		caption: "",
+		caption: "第一次自驾大明山滑雪BBQ",
 		subtitle: ""
 	},
 	{
 		id: 3,
 		filename: "4.jpg",
 		defaultUrl: resolveMediaUrl("media/03.jpg"),
-		caption: "",
+		caption: "翻了好多杂志和帖子画了这幅画",
 		subtitle: ""
 	},
 	{
 		id: 4,
 		filename: "5.jpg",
 		defaultUrl: resolveMediaUrl("media/04.jpg"),
-		caption: "",
+		caption: "植树节连同信一起埋在了树根",
 		subtitle: ""
 	},
 	{
 		id: 5,
 		filename: "6.jpg",
 		defaultUrl: resolveMediaUrl("media/05.jpg"),
-		caption: "",
+		caption: "每次见面都想准备一点小惊喜",
 		subtitle: ""
 	},
 	{
 		id: 6,
 		filename: "7.jpg",
 		defaultUrl: resolveMediaUrl("media/06.jpg"),
-		caption: "",
+		caption: "抽屉里的感冒药和tips",
 		subtitle: ""
 	},
 	{
@@ -11561,24 +11561,17 @@ var DEFAULT_PHOTOS = [
 	},
 	{
 		id: 15,
-		filename: "16.jpg",
+		filename: "16.png",
 		defaultUrl: resolveMediaUrl("media/15.jpg"),
-		caption: "",
-		subtitle: ""
-	},
-	{
-		id: 16,
-		filename: "17.jpg",
-		defaultUrl: resolveMediaUrl("media/16.jpg"),
 		caption: "",
 		subtitle: ""
 	}
 ];
 // src/utils/storage.ts
-var STORAGE_KEY_CAPTIONS = "galaxy_xmas_captions_v3";
+var STORAGE_KEY_CAPTIONS = "galaxy_xmas_captions_v4";
 var STORAGE_KEY_LAYOUT = "galaxy_xmas_layout_v1";
 var STORAGE_KEY_ENDING_LETTER = "galaxy_xmas_ending_letter_v2";
-var PHOTO_KEY_PREFIX = "v2_";
+var PHOTO_KEY_PREFIX = "v3_";
 var DB_NAME = "galaxy_xmas_media_v1";
 var STORE_PHOTOS = "photos";
 var STORE_AUDIO = "audio";
@@ -76825,7 +76818,10 @@ var _targetWorldQuat = new Quaternion();
 var _parentWorldQuatInv = new Quaternion();
 var _targetLocalQuat = new Quaternion();
 var _cameraForward = new Vector3();
+var _cameraUp = new Vector3();
 var _cameraRight = new Vector3();
+var _fanQuat = new Quaternion();
+var _fanEuler = new Euler();
 var _homePos = new Vector3();
 var _homeQuat = new Quaternion();
 var _homeEuler = new Euler();
@@ -76889,7 +76885,7 @@ async function fetchImageCached(url) {
 	imageCache.set(url, img);
 	return img;
 }
-function PolaroidCard({ photo, anchor, morphRef, isFocused, visible, treeGroupRef, onSelect, registerWorldGetter }) {
+function PolaroidCard({ photo, anchor, morphRef, isFocused, focusIndex, focusCount, visible, treeGroupRef, onSelect, registerWorldGetter }) {
 	const groupRef = import_react$1.useRef(null);
 	const clipGroupRef = import_react$1.useRef(null);
 	const photoMatRef = import_react$1.useRef(null);
@@ -76898,7 +76894,7 @@ function PolaroidCard({ photo, anchor, morphRef, isFocused, visible, treeGroupRe
 	const [hovered, setHovered] = import_react$1.useState(false);
 	const [photoTex, setPhotoTex] = import_react$1.useState(null);
 	const [paperTex, setPaperTex] = import_react$1.useState(null);
-	const { camera } = useThree();
+	const { camera, size } = useThree();
 	const imgUrl = photo.customUrl || photo.defaultUrl;
 	import_react$1.useEffect(() => {
 		registerWorldGetter(photo.id, () => {
@@ -76979,19 +76975,65 @@ function PolaroidCard({ photo, anchor, morphRef, isFocused, visible, treeGroupRe
 		const smoothMorph = m * m * (3 - 2 * m);
 		if (isFocused && treeGroupRef.current) {
 			_cameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-			_cameraRight.set(0, 1, 0).applyQuaternion(camera.quaternion);
-			const distance = camera.position.length() < 9 ? 3.55 : 4.1;
-			_targetWorldPos.copy(camera.position).addScaledVector(_cameraForward, distance).addScaledVector(_cameraRight, .22);
+			_cameraUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+			_cameraRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+			const isGroup = focusCount > 1;
+			const distance = isGroup ? camera.position.length() < 9 ? 4.25 : 4.95 : camera.position.length() < 9 ? 3.55 : 4.1;
+			const aspect = Math.max(.45, size.width / Math.max(1, size.height));
+			const fovRad = camera instanceof PerspectiveCamera ? MathUtils.degToRad(camera.fov) : MathUtils.degToRad(44);
+			const visibleH = 2 * distance * Math.tan(fovRad / 2);
+			const visibleW = visibleH * aspect;
+			let offsetX = 0;
+			let offsetY = .22;
+			let offsetZ = 0;
+			let yawFan = 0;
+			let rollFan = 0;
+			let targetFocusScale = 1.88;
+			if (isGroup) {
+				const count = focusCount;
+				const bob = Math.sin(time * 1.15 + focusIndex * 1.25) * .045;
+				if (aspect >= 1.15) {
+					const unitWidth = 1.0944;
+					const fitScale = visibleW * .88 / (count * unitWidth);
+					targetFocusScale = Math.min(1.26, Math.max(.68, fitScale));
+					const stepX = targetFocusScale * unitWidth;
+					const centerOffset = (count - 1) / 2;
+					const rel = focusIndex - centerOffset;
+					const norm = centerOffset > 0 ? rel / centerOffset : 0;
+					offsetX = rel * stepX;
+					offsetY = .24 - Math.abs(norm) * .08 + bob;
+					offsetZ = -(norm * norm) * .26;
+					yawFan = -norm * .14;
+					rollFan = -norm * .025;
+				} else {
+					const cols = 2;
+					const rows = Math.ceil(count / cols);
+					const col = focusIndex % cols;
+					const row = Math.floor(focusIndex / cols);
+					const maxScaleW = visibleW * .88 / (cols * 1.1199999999999999);
+					const maxScaleH = visibleH * .64 / (rows * 1.3599999999999999);
+					targetFocusScale = Math.min(1.06, Math.max(.55, Math.min(maxScaleW, maxScaleH)));
+					const stepX = targetFocusScale * 1.1199999999999999;
+					const stepY = targetFocusScale * 1.3599999999999999;
+					offsetX = (col - .5) * stepX;
+					offsetY = ((rows - 1) / 2 - row) * stepY + .24 + bob * .6;
+					offsetZ = 0;
+					yawFan = (col === 0 ? 1 : -1) * .06;
+					rollFan = (focusIndex % 2 === 0 ? 1 : -1) * .02;
+				}
+			}
+			_targetWorldPos.copy(camera.position).addScaledVector(_cameraForward, distance + offsetZ).addScaledVector(_cameraRight, offsetX).addScaledVector(_cameraUp, offsetY);
 			_targetLocalPos.copy(_targetWorldPos);
 			treeGroupRef.current.worldToLocal(_targetLocalPos);
-			_targetWorldQuat.copy(camera.quaternion);
+			_fanQuat.setFromEuler(_fanEuler.set(0, yawFan, rollFan, "YXZ"));
+			_targetWorldQuat.copy(camera.quaternion).multiply(_fanQuat);
 			treeGroupRef.current.getWorldQuaternion(_parentWorldQuatInv);
 			_parentWorldQuatInv.invert();
 			_targetLocalQuat.copy(_parentWorldQuatInv).multiply(_targetWorldQuat);
-			grp.position.lerp(_targetLocalPos, 1 - Math.exp(-7.5 * dt));
-			grp.quaternion.slerp(_targetLocalQuat, 1 - Math.exp(-8 * dt));
-			_scaleVec.setScalar(1.88);
-			grp.scale.lerp(_scaleVec, 1 - Math.exp(-7 * dt));
+			grp.position.lerp(_targetLocalPos, 1 - Math.exp(-7 * dt));
+			grp.quaternion.slerp(_targetLocalQuat, 1 - Math.exp(-7.5 * dt));
+			_scaleVec.setScalar(targetFocusScale);
+			grp.scale.lerp(_scaleVec, 1 - Math.exp(-6.8 * dt));
 			if (clipGroupRef.current) clipGroupRef.current.scale.lerp(_scaleVec.setScalar(.01), 1 - Math.exp(-10 * dt));
 			return;
 		}
@@ -77695,7 +77737,7 @@ function ShootingStars() {
 var _projVec = new Vector3();
 var _camDir = new Vector3();
 var _toCard = new Vector3();
-function InnerScene({ mode, photos, showPhotos, focusedPhotoId, handState, treeOffset, onSelectPhoto, onUserInteract, onClearFocus, pinchToggleTick, resetCameraTick }) {
+function InnerScene({ mode, photos, showPhotos, focusedPhotoIds, handState, treeOffset, onSelectPhoto, onUserInteract, onClearFocus, pinchToggleTick, resetCameraTick }) {
 	const treeOffsetRef = import_react$1.useRef(null);
 	const treeGroupRef = import_react$1.useRef(null);
 	const controlsRef = import_react$1.useRef(null);
@@ -77721,7 +77763,7 @@ function InnerScene({ mode, photos, showPhotos, focusedPhotoId, handState, treeO
 	import_react$1.useEffect(() => {
 		if (pinchToggleTick === lastPinchTickRef.current) return;
 		lastPinchTickRef.current = pinchToggleTick;
-		if (focusedPhotoId !== null) {
+		if (focusedPhotoIds.length > 0) {
 			onClearFocus();
 			return;
 		}
@@ -77746,7 +77788,7 @@ function InnerScene({ mode, photos, showPhotos, focusedPhotoId, handState, treeO
 		if (bestId !== null) onSelectPhoto(bestId);
 	}, [
 		pinchToggleTick,
-		focusedPhotoId,
+		focusedPhotoIds,
 		photos,
 		showPhotos,
 		camera,
@@ -77773,7 +77815,7 @@ function InnerScene({ mode, photos, showPhotos, focusedPhotoId, handState, treeO
 		}
 		const grp = treeGroupRef.current;
 		if (!grp) return;
-		const pauseSpin = focusedPhotoId !== null;
+		const pauseSpin = focusedPhotoIds.length > 0;
 		if (handState.active && handState.handDetected) {
 			const desiredYaw = handState.palmX * 1.45;
 			const desiredPitch = MathUtils.clamp(-handState.palmY * .32, -.35, .35);
@@ -77933,7 +77975,7 @@ function InnerScene({ mode, photos, showPhotos, focusedPhotoId, handState, treeO
 			children: /* @__PURE__ */ import_jsx_runtime.jsxs("group", {
 				ref: treeGroupRef,
 				onClick: (e) => {
-					if (focusedPhotoId !== null && e.object.type === "Group") onClearFocus();
+					if (focusedPhotoIds.length > 0 && e.object.type === "Group") onClearFocus();
 				},
 				children: [
 					/* @__PURE__ */ import_jsx_runtime.jsx(TreeParticles, { morphRef }),
@@ -77945,11 +77987,14 @@ function InnerScene({ mode, photos, showPhotos, focusedPhotoId, handState, treeO
 					/* @__PURE__ */ import_jsx_runtime.jsx("group", { children: photos.map((photo, index) => {
 						const anchor = anchors[index];
 						if (!anchor) return null;
+						const fIdx = focusedPhotoIds.indexOf(photo.id);
 						return /* @__PURE__ */ import_jsx_runtime.jsx(PolaroidCard, {
 							photo,
 							anchor,
 							morphRef,
-							isFocused: focusedPhotoId === photo.id,
+							isFocused: fIdx >= 0,
+							focusIndex: fIdx,
+							focusCount: focusedPhotoIds.length,
 							visible: showPhotos,
 							treeGroupRef,
 							onSelect: onSelectPhoto,
@@ -78017,7 +78062,7 @@ function ChristmasTreeScene(props) {
 				powerPreference: "high-performance"
 			},
 			onPointerMissed: () => {
-				if (props.focusedPhotoId !== null) props.onClearFocus();
+				if (props.focusedPhotoIds.length > 0) props.onClearFocus();
 			},
 			onCreated: ({ gl }) => {
 				const canvas = gl.domElement;
@@ -78663,7 +78708,7 @@ function DockHUD({ collapsed, onToggleCollapse, mode, onToggleMode, showPhotos, 
 	});
 }
 // src/components/FocusedCaptionBar.tsx
-function FocusedCaptionBar({ photo, total, isLastPhoto, autoPlaying, onUpdateCaption, onReplaceImage, onPrev, onNext, onOpenEndingLetter, onClose, onEditFocusChange }) {
+function FocusedCaptionBar({ photo, total, stepLabel, isGroup = false, isLastPhoto, autoPlaying, onUpdateCaption, onReplaceImage, onPrev, onNext, onOpenEndingLetter, onClose, onEditFocusChange }) {
 	const [editing, setEditing] = import_react$1.useState(false);
 	const [draft, setDraft] = import_react$1.useState(photo.caption);
 	const inputRef = import_react$1.useRef(null);
@@ -78688,9 +78733,9 @@ function FocusedCaptionBar({ photo, total, isLastPhoto, autoPlaying, onUpdateCap
 		setEditing(false);
 		onEditFocusChange(false);
 	};
-	const hasCaption = Boolean(photo.caption.trim());
+	const hasCaption = !isGroup && Boolean(photo.caption.trim());
 	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-		className: "fixed bottom-24 left-1/2 -translate-x-1/2 z-30 w-[min(420px,92vw)] pointer-events-auto",
+		className: "fixed bottom-24 left-1/2 -translate-x-1/2 z-30 w-[min(460px,92vw)] pointer-events-auto",
 		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 			className: "bg-[#031912]/90 border border-[#e8cf9b]/25 rounded-xl px-4 py-2.5 shadow-2xl",
 			children: [
@@ -78698,13 +78743,9 @@ function FocusedCaptionBar({ photo, total, isLastPhoto, autoPlaying, onUpdateCap
 					className: `flex items-center justify-between gap-3 ${editing || hasCaption ? "mb-2" : ""}`,
 					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: "flex items-center gap-2 text-xs text-[#e8cf9b]/75 tabular-nums min-w-0",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
 							className: "whitespace-nowrap",
-							children: [
-								String(photo.id).padStart(2, "0"),
-								" / ",
-								String(total).padStart(2, "0")
-							]
+							children: stepLabel ?? `${String(photo.id).padStart(2, "0")} / ${String(total).padStart(2, "0")}`
 						}), autoPlaying && !editing && /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
 							"aria-hidden": "true",
 							children: "·"
@@ -78725,18 +78766,18 @@ function FocusedCaptionBar({ photo, total, isLastPhoto, autoPlaying, onUpdateCap
 							/* @__PURE__ */ import_jsx_runtime.jsx("button", {
 								type: "button",
 								onClick: onPrev,
-								title: "上一张",
+								title: "上一幕",
 								className: "p-1.5 rounded-lg text-[#f4ede0]/75 hover:text-[#e8cf9b] hover:bg-white/5 transition-colors",
 								children: /* @__PURE__ */ import_jsx_runtime.jsx(ChevronLeft, { className: "w-4 h-4" })
 							}),
 							/* @__PURE__ */ import_jsx_runtime.jsx("button", {
 								type: "button",
 								onClick: onNext,
-								title: "下一张",
+								title: "下一幕",
 								className: "p-1.5 rounded-lg text-[#f4ede0]/75 hover:text-[#e8cf9b] hover:bg-white/5 transition-colors",
 								children: /* @__PURE__ */ import_jsx_runtime.jsx(ChevronRight, { className: "w-4 h-4" })
 							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							!isGroup && /* @__PURE__ */ import_jsx_runtime.jsx("button", {
 								type: "button",
 								onClick: () => fileRef.current?.click(),
 								title: "替换图片",
@@ -78753,7 +78794,7 @@ function FocusedCaptionBar({ photo, total, isLastPhoto, autoPlaying, onUpdateCap
 						]
 					})]
 				}),
-				editing ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				!isGroup && editing ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 					className: "flex items-center gap-2",
 					children: [/* @__PURE__ */ import_jsx_runtime.jsx("input", {
 						ref: inputRef,
@@ -79749,12 +79790,46 @@ function EndingLetterModal({ open, content, onChange, onReplaySlideshow, onClose
 var DEFAULT_MUSIC_LABEL = "有我呢 · 郭一凡";
 var DEFAULT_MUSIC_FULL = "《有我呢》 · 郭一凡";
 var PANORAMA_WAIT_SECONDS = 5;
-var SLIDE_INTERVAL_MS = 6e3;
+var SLIDE_INTERVAL_MS = 5e3;
+/**
+* Slideshow storyboard sequence (5s per step):
+* - Photos 1–6 (ids 1..6): solo with caption
+* - Filenames 8, 9, 10, 11 (ids 7, 8, 9, 10): 4 photos together
+* - Filenames 12, 13, 14, 15 (ids 11, 12, 13, 14): 4 photos together
+* - Filename 16 (id 15): solo finale, then ending letter paper opens
+*/
+var SLIDE_GROUPS = [
+	{ ids: [1] },
+	{ ids: [2] },
+	{ ids: [3] },
+	{ ids: [4] },
+	{ ids: [5] },
+	{ ids: [6] },
+	{
+		ids: [
+			7,
+			8,
+			9,
+			10
+		],
+		label: "第 8–11 张 · 合影展示"
+	},
+	{
+		ids: [
+			11,
+			12,
+			13,
+			14
+		],
+		label: "第 12–15 张 · 合影展示"
+	},
+	{ ids: [15] }
+];
 function App() {
 	const [photos, setPhotos] = import_react$1.useState(DEFAULT_PHOTOS);
 	const [mode, setMode] = import_react$1.useState("tree");
 	const [showPhotos, setShowPhotos] = import_react$1.useState(true);
-	const [focusedPhotoId, setFocusedPhotoId] = import_react$1.useState(null);
+	const [focusedPhotoIds, setFocusedPhotoIds] = import_react$1.useState([]);
 	const [dockCollapsed, setDockCollapsed] = import_react$1.useState(false);
 	const [managerOpen, setManagerOpen] = import_react$1.useState(false);
 	const [positionOpen, setPositionOpen] = import_react$1.useState(false);
@@ -79870,7 +79945,7 @@ function App() {
 			setPanoramaCountdown(null);
 			setAutoPlayActive(true);
 			autoIndexRef.current = 0;
-			setFocusedPhotoId(photos[0]?.id ?? 1);
+			setFocusedPhotoIds(SLIDE_GROUPS[0].ids);
 			return;
 		}
 		const timer = window.setTimeout(() => {
@@ -79882,21 +79957,20 @@ function App() {
 		panoramaCountdown,
 		hasClickedPhoto,
 		autoPlayActive,
-		showPhotos,
-		photos
+		showPhotos
 	]);
 	import_react$1.useEffect(() => {
 		if (!autoPlayActive || !showPhotos || isEditingCaption || managerOpen || endingLetterOpen) return;
 		const timer = window.setInterval(() => {
 			const nextIdx = autoIndexRef.current + 1;
-			if (nextIdx >= photos.length) {
+			if (nextIdx >= SLIDE_GROUPS.length) {
 				setAutoPlayActive(false);
-				setFocusedPhotoId(null);
+				setFocusedPhotoIds([]);
 				setEndingLetterOpen(true);
 				return;
 			}
 			autoIndexRef.current = nextIdx;
-			setFocusedPhotoId(photos[nextIdx]?.id ?? 1);
+			setFocusedPhotoIds(SLIDE_GROUPS[nextIdx].ids);
 		}, SLIDE_INTERVAL_MS);
 		return () => window.clearInterval(timer);
 	}, [
@@ -79904,22 +79978,26 @@ function App() {
 		showPhotos,
 		isEditingCaption,
 		managerOpen,
-		endingLetterOpen,
-		photos
+		endingLetterOpen
 	]);
 	import_react$1.useEffect(() => {
-		if (focusedPhotoId === null) return;
-		const idx = photos.findIndex((p) => p.id === focusedPhotoId);
-		if (idx >= 0) autoIndexRef.current = idx;
-	}, [focusedPhotoId, photos]);
+		if (focusedPhotoIds.length === 0) return;
+		const matchIdx = SLIDE_GROUPS.findIndex((g) => g.ids.length === focusedPhotoIds.length && g.ids.every((id, i) => id === focusedPhotoIds[i]));
+		if (matchIdx >= 0) {
+			autoIndexRef.current = matchIdx;
+			return;
+		}
+		const containingIdx = SLIDE_GROUPS.findIndex((g) => g.ids.includes(focusedPhotoIds[0]));
+		if (containingIdx >= 0) autoIndexRef.current = containingIdx;
+	}, [focusedPhotoIds]);
 	const handleSelectPhoto = import_react$1.useCallback((id) => {
 		setHasClickedPhoto(true);
 		setPanoramaCountdown(null);
 		setAutoPlayActive(false);
-		setFocusedPhotoId((prev) => prev === id ? null : id);
+		setFocusedPhotoIds((prev) => prev.length === 1 && prev[0] === id ? [] : [id]);
 	}, []);
 	const handleClearFocus = import_react$1.useCallback(() => {
-		setFocusedPhotoId(null);
+		setFocusedPhotoIds([]);
 		setAutoPlayActive(false);
 		setIsEditingCaption(false);
 	}, []);
@@ -79932,21 +80010,15 @@ function App() {
 		setPanoramaCountdown(null);
 		setHasClickedPhoto(true);
 		setAutoPlayActive(true);
-		const currentIdx = focusedPhotoId !== null ? photos.findIndex((p) => p.id === focusedPhotoId) : -1;
-		const startIdx = currentIdx >= 0 ? currentIdx : 0;
+		const startIdx = focusedPhotoIds.length > 0 ? Math.max(0, Math.min(SLIDE_GROUPS.length - 1, autoIndexRef.current)) : 0;
 		autoIndexRef.current = startIdx;
-		setFocusedPhotoId(photos[startIdx]?.id ?? 1);
-	}, [
-		autoPlayActive,
-		focusedPhotoId,
-		photos
-	]);
+		setFocusedPhotoIds(SLIDE_GROUPS[startIdx].ids);
+	}, [autoPlayActive, focusedPhotoIds.length]);
 	const handleStepPhoto = import_react$1.useCallback((dir) => {
-		if (photos.length === 0) return;
-		const nextIdx = ((focusedPhotoId !== null ? photos.findIndex((p) => p.id === focusedPhotoId) : 0) + dir + photos.length) % photos.length;
+		const nextIdx = (autoIndexRef.current + dir + SLIDE_GROUPS.length) % SLIDE_GROUPS.length;
 		autoIndexRef.current = nextIdx;
-		setFocusedPhotoId(photos[nextIdx].id);
-	}, [focusedPhotoId, photos]);
+		setFocusedPhotoIds(SLIDE_GROUPS[nextIdx].ids);
+	}, []);
 	const handleUpdateCaption = import_react$1.useCallback((id, caption) => {
 		setPhotos((prev) => {
 			const next = prev.map((p) => p.id === id ? {
@@ -80033,14 +80105,14 @@ function App() {
 		setLetterOpened(true);
 		setHasClickedPhoto(false);
 		setAutoPlayActive(false);
-		setFocusedPhotoId(null);
+		setFocusedPhotoIds([]);
 		setPanoramaCountdown(PANORAMA_WAIT_SECONDS);
 	}, []);
 	const handleReplayLetter = import_react$1.useCallback(() => {
 		setManagerOpen(false);
 		setPositionOpen(false);
 		setEndingLetterOpen(false);
-		setFocusedPhotoId(null);
+		setFocusedPhotoIds([]);
 		setAutoPlayActive(false);
 		setHasClickedPhoto(false);
 		setPanoramaCountdown(PANORAMA_WAIT_SECONDS);
@@ -80050,7 +80122,7 @@ function App() {
 		setManagerOpen(false);
 		setPositionOpen(false);
 		setAutoPlayActive(false);
-		setFocusedPhotoId(null);
+		setFocusedPhotoIds([]);
 		setEndingLetterOpen(true);
 	}, []);
 	const handleReplaySlideshow = import_react$1.useCallback(() => {
@@ -80060,9 +80132,9 @@ function App() {
 		setHasClickedPhoto(true);
 		setPanoramaCountdown(null);
 		autoIndexRef.current = 0;
-		setFocusedPhotoId(photos[0]?.id ?? 1);
+		setFocusedPhotoIds(SLIDE_GROUPS[0].ids);
 		setAutoPlayActive(true);
-	}, [photos]);
+	}, []);
 	const { handState, videoRef, overlayRef, startCamera, stopCamera, clearError } = useHandGesture({
 		onModeGesture: (nextMode) => setMode(nextMode),
 		onPinchToggle: () => {
@@ -80088,9 +80160,9 @@ function App() {
 			else if (e.key === "Escape") {
 				if (endingLetterOpen) setEndingLetterOpen(false);
 				else if (managerOpen) setManagerOpen(false);
-				else if (focusedPhotoId !== null) handleClearFocus();
-			} else if (e.key === "ArrowRight" && focusedPhotoId !== null) handleStepPhoto(1);
-			else if (e.key === "ArrowLeft" && focusedPhotoId !== null) handleStepPhoto(-1);
+				else if (focusedPhotoIds.length > 0) handleClearFocus();
+			} else if (e.key === "ArrowRight" && focusedPhotoIds.length > 0) handleStepPhoto(1);
+			else if (e.key === "ArrowLeft" && focusedPhotoIds.length > 0) handleStepPhoto(-1);
 			else if (e.key === " ") {
 				e.preventDefault();
 				setMode((prev) => prev === "tree" ? "scattered" : "tree");
@@ -80101,11 +80173,18 @@ function App() {
 	}, [
 		endingLetterOpen,
 		managerOpen,
-		focusedPhotoId,
+		focusedPhotoIds.length,
 		handleClearFocus,
 		handleStepPhoto
 	]);
-	const focusedPhoto = import_react$1.useMemo(() => focusedPhotoId !== null ? photos.find((p) => p.id === focusedPhotoId) ?? null : null, [focusedPhotoId, photos]);
+	const focusedPhoto = import_react$1.useMemo(() => focusedPhotoIds.length > 0 ? photos.find((p) => p.id === focusedPhotoIds[0]) ?? null : null, [focusedPhotoIds, photos]);
+	const activeGroup = import_react$1.useMemo(() => focusedPhotoIds.length > 1 ? SLIDE_GROUPS.find((g) => g.ids.length === focusedPhotoIds.length && g.ids.every((id, i) => id === focusedPhotoIds[i])) ?? null : null, [focusedPhotoIds]);
+	const isGroupFocused = focusedPhotoIds.length > 1;
+	const activeStepNumber = import_react$1.useMemo(() => {
+		const idx = SLIDE_GROUPS.findIndex((g) => g.ids.length === focusedPhotoIds.length && g.ids.every((id, i) => id === focusedPhotoIds[i]));
+		return idx >= 0 ? idx + 1 : null;
+	}, [focusedPhotoIds]);
+	const activeStepLabel = isGroupFocused ? `${String(activeStepNumber ?? 1).padStart(2, "0")} / ${String(SLIDE_GROUPS.length).padStart(2, "0")} · ${activeGroup?.label ?? "合影展示"}` : activeStepNumber !== null ? `${String(activeStepNumber).padStart(2, "0")} / ${String(SLIDE_GROUPS.length).padStart(2, "0")}` : void 0;
 	const shortTrackLabel = isCustomMusic ? musicName : DEFAULT_MUSIC_LABEL;
 	return /* @__PURE__ */ import_jsx_runtime.jsxs("main", {
 		className: "relative w-full h-full overflow-hidden bg-[#01130e]",
@@ -80114,7 +80193,7 @@ function App() {
 				mode,
 				photos,
 				showPhotos,
-				focusedPhotoId,
+				focusedPhotoIds,
 				handState,
 				treeOffset,
 				onSelectPhoto: handleSelectPhoto,
@@ -80158,7 +80237,9 @@ function App() {
 			letterOpened && focusedPhoto && !endingLetterOpen && /* @__PURE__ */ import_jsx_runtime.jsx(FocusedCaptionBar, {
 				photo: focusedPhoto,
 				total: photos.length,
-				isLastPhoto: focusedPhoto.id === photos[photos.length - 1]?.id,
+				stepLabel: activeStepLabel,
+				isGroup: isGroupFocused,
+				isLastPhoto: !isGroupFocused && focusedPhoto.id === photos[photos.length - 1]?.id,
 				autoPlaying: autoPlayActive,
 				onUpdateCaption: handleUpdateCaption,
 				onReplaceImage: handleReplaceImage,
@@ -80188,7 +80269,7 @@ function App() {
 					setShowPhotos((prev) => {
 						const next = !prev;
 						if (!next) {
-							setFocusedPhotoId(null);
+							setFocusedPhotoIds([]);
 							setAutoPlayActive(false);
 						}
 						return next;
@@ -80203,7 +80284,7 @@ function App() {
 				},
 				positionOpen,
 				onTogglePosition: () => {
-					setFocusedPhotoId(null);
+					setFocusedPhotoIds([]);
 					setAutoPlayActive(false);
 					setPositionOpen((prev) => !prev);
 				},
@@ -80225,7 +80306,7 @@ function App() {
 					setHasClickedPhoto(true);
 					setPanoramaCountdown(null);
 					setAutoPlayActive(false);
-					setFocusedPhotoId(id);
+					setFocusedPhotoIds([id]);
 				},
 				onUpdateCaption: handleUpdateCaption,
 				onReplaceImage: handleReplaceImage,

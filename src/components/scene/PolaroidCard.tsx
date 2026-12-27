@@ -10,6 +10,8 @@ interface PolaroidCardProps {
   anchor: PolaroidAnchor;
   morphRef: React.MutableRefObject<number>;
   isFocused: boolean;
+  focusIndex: number;
+  focusCount: number;
   visible: boolean;
   treeGroupRef: React.RefObject<THREE.Group | null>;
   onSelect: (id: number) => void;
@@ -22,7 +24,10 @@ const _targetWorldQuat = new THREE.Quaternion();
 const _parentWorldQuatInv = new THREE.Quaternion();
 const _targetLocalQuat = new THREE.Quaternion();
 const _cameraForward = new THREE.Vector3();
+const _cameraUp = new THREE.Vector3();
 const _cameraRight = new THREE.Vector3();
+const _fanQuat = new THREE.Quaternion();
+const _fanEuler = new THREE.Euler();
 const _homePos = new THREE.Vector3();
 const _homeQuat = new THREE.Quaternion();
 const _homeEuler = new THREE.Euler();
@@ -112,6 +117,8 @@ export function PolaroidCard({
   anchor,
   morphRef,
   isFocused,
+  focusIndex,
+  focusCount,
   visible,
   treeGroupRef,
   onSelect,
@@ -126,7 +133,7 @@ export function PolaroidCard({
   const [hovered, setHovered] = useState(false);
   const [photoTex, setPhotoTex] = useState<THREE.CanvasTexture | null>(null);
   const [paperTex, setPaperTex] = useState<THREE.CanvasTexture | null>(null);
-  const { camera } = useThree();
+  const { camera, size } = useThree();
 
   const imgUrl = photo.customUrl || photo.defaultUrl;
 
@@ -233,27 +240,95 @@ export function PolaroidCard({
     const smoothMorph = m * m * (3 - 2 * m);
 
     if (isFocused && treeGroupRef.current) {
-      // Position straight in front of the active camera, slightly raised above the caption editor
       _cameraForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-      _cameraRight.set(0, 1, 0).applyQuaternion(camera.quaternion);
-      const distance = camera.position.length() < 9 ? 3.55 : 4.1;
+      _cameraUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+      _cameraRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+
+      const isGroup = focusCount > 1;
+      const distance = isGroup
+        ? camera.position.length() < 9
+          ? 4.25
+          : 4.95
+        : camera.position.length() < 9
+          ? 3.55
+          : 4.1;
+
+      const aspect = Math.max(0.45, size.width / Math.max(1, size.height));
+      const fovRad =
+        camera instanceof THREE.PerspectiveCamera
+          ? THREE.MathUtils.degToRad(camera.fov)
+          : THREE.MathUtils.degToRad(44);
+      const visibleH = 2 * distance * Math.tan(fovRad / 2);
+      const visibleW = visibleH * aspect;
+
+      let offsetX = 0;
+      let offsetY = 0.22;
+      let offsetZ = 0;
+      let yawFan = 0;
+      let rollFan = 0;
+      let targetFocusScale = 1.88;
+
+      if (isGroup) {
+        const count = focusCount;
+        const bob = Math.sin(time * 1.15 + focusIndex * 1.25) * 0.045;
+
+        if (aspect >= 1.15) {
+          // Curved horizontal floating gallery row on desktop / landscape
+          const gapRatio = 0.14;
+          const unitWidth = 0.96 * (1 + gapRatio);
+          const fitScale = (visibleW * 0.88) / (count * unitWidth);
+          targetFocusScale = Math.min(1.26, Math.max(0.68, fitScale));
+          const stepX = targetFocusScale * unitWidth;
+          const centerOffset = (count - 1) / 2;
+          const rel = focusIndex - centerOffset;
+          const norm = centerOffset > 0 ? rel / centerOffset : 0;
+
+          offsetX = rel * stepX;
+          offsetY = 0.24 - Math.abs(norm) * 0.08 + bob;
+          offsetZ = -(norm * norm) * 0.26;
+          yawFan = -norm * 0.14;
+          rollFan = -norm * 0.025;
+        } else {
+          // Clean 2-column grid on portrait / narrow mobile viewports
+          const cols = 2;
+          const rows = Math.ceil(count / cols);
+          const col = focusIndex % cols;
+          const row = Math.floor(focusIndex / cols);
+          const gapW = 0.16;
+          const gapH = 0.16;
+          const maxScaleW = (visibleW * 0.88) / (cols * (0.96 + gapW));
+          const maxScaleH = (visibleH * 0.64) / (rows * (1.2 + gapH));
+          targetFocusScale = Math.min(1.06, Math.max(0.55, Math.min(maxScaleW, maxScaleH)));
+
+          const stepX = targetFocusScale * (0.96 + gapW);
+          const stepY = targetFocusScale * (1.2 + gapH);
+          offsetX = (col - (cols - 1) / 2) * stepX;
+          offsetY = ((rows - 1) / 2 - row) * stepY + 0.24 + bob * 0.6;
+          offsetZ = 0;
+          yawFan = (col === 0 ? 1 : -1) * 0.06;
+          rollFan = (focusIndex % 2 === 0 ? 1 : -1) * 0.02;
+        }
+      }
+
       _targetWorldPos
         .copy(camera.position)
-        .addScaledVector(_cameraForward, distance)
-        .addScaledVector(_cameraRight, 0.22);
+        .addScaledVector(_cameraForward, distance + offsetZ)
+        .addScaledVector(_cameraRight, offsetX)
+        .addScaledVector(_cameraUp, offsetY);
 
       _targetLocalPos.copy(_targetWorldPos);
       treeGroupRef.current.worldToLocal(_targetLocalPos);
 
-      _targetWorldQuat.copy(camera.quaternion);
+      _fanQuat.setFromEuler(_fanEuler.set(0, yawFan, rollFan, 'YXZ'));
+      _targetWorldQuat.copy(camera.quaternion).multiply(_fanQuat);
       treeGroupRef.current.getWorldQuaternion(_parentWorldQuatInv);
       _parentWorldQuatInv.invert();
       _targetLocalQuat.copy(_parentWorldQuatInv).multiply(_targetWorldQuat);
 
-      grp.position.lerp(_targetLocalPos, 1 - Math.exp(-7.5 * dt));
-      grp.quaternion.slerp(_targetLocalQuat, 1 - Math.exp(-8.0 * dt));
-      _scaleVec.setScalar(1.88);
-      grp.scale.lerp(_scaleVec, 1 - Math.exp(-7.0 * dt));
+      grp.position.lerp(_targetLocalPos, 1 - Math.exp(-7.0 * dt));
+      grp.quaternion.slerp(_targetLocalQuat, 1 - Math.exp(-7.5 * dt));
+      _scaleVec.setScalar(targetFocusScale);
+      grp.scale.lerp(_scaleVec, 1 - Math.exp(-6.8 * dt));
 
       if (clipGroupRef.current) {
         clipGroupRef.current.scale.lerp(_scaleVec.setScalar(0.01), 1 - Math.exp(-10 * dt));

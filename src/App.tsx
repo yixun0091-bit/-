@@ -32,13 +32,32 @@ import { EndingLetterModal } from './components/EndingLetterModal';
 const DEFAULT_MUSIC_LABEL = '有我呢 · 郭一凡';
 const DEFAULT_MUSIC_FULL = '《有我呢》 · 郭一凡';
 const PANORAMA_WAIT_SECONDS = 5;
-const SLIDE_INTERVAL_MS = 6000;
+const SLIDE_INTERVAL_MS = 5000;
+
+/**
+ * Slideshow storyboard sequence (5s per step):
+ * - Photos 1–6 (ids 1..6): solo with caption
+ * - Filenames 8, 9, 10, 11 (ids 7, 8, 9, 10): 4 photos together
+ * - Filenames 12, 13, 14, 15 (ids 11, 12, 13, 14): 4 photos together
+ * - Filename 16 (id 15): solo finale, then ending letter paper opens
+ */
+const SLIDE_GROUPS: Array<{ ids: number[]; label?: string }> = [
+  { ids: [1] },
+  { ids: [2] },
+  { ids: [3] },
+  { ids: [4] },
+  { ids: [5] },
+  { ids: [6] },
+  { ids: [7, 8, 9, 10], label: '第 8–11 张 · 合影展示' },
+  { ids: [11, 12, 13, 14], label: '第 12–15 张 · 合影展示' },
+  { ids: [15] },
+];
 
 export default function App() {
   const [photos, setPhotos] = useState<PhotoItem[]>(DEFAULT_PHOTOS);
   const [mode, setMode] = useState<TreeMode>('tree');
   const [showPhotos, setShowPhotos] = useState(true);
-  const [focusedPhotoId, setFocusedPhotoId] = useState<number | null>(null);
+  const [focusedPhotoIds, setFocusedPhotoIds] = useState<number[]>([]);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [managerOpen, setManagerOpen] = useState(false);
   const [positionOpen, setPositionOpen] = useState(false);
@@ -60,7 +79,7 @@ export default function App() {
   }>({ dragging: false, offsetX: 0, offsetY: 0 });
   const [isDraggingTitle, setIsDraggingTitle] = useState(false);
 
-  // Panorama 5s wait (starts after opening letter) -> auto-slideshow (6s each)
+  // Panorama 5s wait (starts after opening letter) -> storyboard slideshow (5s each step)
   const [panoramaCountdown, setPanoramaCountdown] = useState<number | null>(PANORAMA_WAIT_SECONDS);
   const [autoPlayActive, setAutoPlayActive] = useState(false);
   const [hasClickedPhoto, setHasClickedPhoto] = useState(false);
@@ -169,7 +188,7 @@ export default function App() {
     };
   }, []);
 
-  // 5-second panorama countdown after opening the letter -> automatically begins slideshow
+  // 5-second panorama countdown after opening the letter -> automatically begins storyboard slideshow
   useEffect(() => {
     if (!letterOpened || hasClickedPhoto || autoPlayActive || !showPhotos) return;
     if (panoramaCountdown === null) return;
@@ -178,7 +197,7 @@ export default function App() {
       setPanoramaCountdown(null);
       setAutoPlayActive(true);
       autoIndexRef.current = 0;
-      setFocusedPhotoId(photos[0]?.id ?? 1);
+      setFocusedPhotoIds(SLIDE_GROUPS[0].ids);
       return;
     }
 
@@ -186,9 +205,9 @@ export default function App() {
       setPanoramaCountdown((prev) => (prev === null ? null : prev - 1));
     }, 1000);
     return () => window.clearTimeout(timer);
-  }, [letterOpened, panoramaCountdown, hasClickedPhoto, autoPlayActive, showPhotos, photos]);
+  }, [letterOpened, panoramaCountdown, hasClickedPhoto, autoPlayActive, showPhotos]);
 
-  // 6-second per-photo auto-slideshow: after the last photo, display the editable ending letter paper
+  // 5-second per-step storyboard slideshow: after final photo 16, display the editable ending letter paper
   useEffect(() => {
     if (!autoPlayActive || !showPhotos || isEditingCaption || managerOpen || endingLetterOpen) {
       return;
@@ -196,38 +215,44 @@ export default function App() {
 
     const timer = window.setInterval(() => {
       const nextIdx = autoIndexRef.current + 1;
-      if (nextIdx >= photos.length) {
+      if (nextIdx >= SLIDE_GROUPS.length) {
         setAutoPlayActive(false);
-        setFocusedPhotoId(null);
+        setFocusedPhotoIds([]);
         setEndingLetterOpen(true);
         return;
       }
       autoIndexRef.current = nextIdx;
-      setFocusedPhotoId(photos[nextIdx]?.id ?? 1);
+      setFocusedPhotoIds(SLIDE_GROUPS[nextIdx].ids);
     }, SLIDE_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
-  }, [autoPlayActive, showPhotos, isEditingCaption, managerOpen, endingLetterOpen, photos]);
+  }, [autoPlayActive, showPhotos, isEditingCaption, managerOpen, endingLetterOpen]);
 
-  // Keep autoIndexRef synced with focusedPhotoId
+  // Keep autoIndexRef synced with active single/group focus
   useEffect(() => {
-    if (focusedPhotoId === null) return;
-    const idx = photos.findIndex((p) => p.id === focusedPhotoId);
-    if (idx >= 0) autoIndexRef.current = idx;
-  }, [focusedPhotoId, photos]);
+    if (focusedPhotoIds.length === 0) return;
+    const matchIdx = SLIDE_GROUPS.findIndex(
+      (g) =>
+        g.ids.length === focusedPhotoIds.length &&
+        g.ids.every((id, i) => id === focusedPhotoIds[i])
+    );
+    if (matchIdx >= 0) {
+      autoIndexRef.current = matchIdx;
+      return;
+    }
+    const containingIdx = SLIDE_GROUPS.findIndex((g) => g.ids.includes(focusedPhotoIds[0]));
+    if (containingIdx >= 0) autoIndexRef.current = containingIdx;
+  }, [focusedPhotoIds]);
 
-  const handleSelectPhoto = useCallback(
-    (id: number) => {
-      setHasClickedPhoto(true);
-      setPanoramaCountdown(null);
-      setAutoPlayActive(false);
-      setFocusedPhotoId((prev) => (prev === id ? null : id));
-    },
-    []
-  );
+  const handleSelectPhoto = useCallback((id: number) => {
+    setHasClickedPhoto(true);
+    setPanoramaCountdown(null);
+    setAutoPlayActive(false);
+    setFocusedPhotoIds((prev) => (prev.length === 1 && prev[0] === id ? [] : [id]));
+  }, []);
 
   const handleClearFocus = useCallback(() => {
-    setFocusedPhotoId(null);
+    setFocusedPhotoIds([]);
     setAutoPlayActive(false);
     setIsEditingCaption(false);
   }, []);
@@ -241,22 +266,19 @@ export default function App() {
     setPanoramaCountdown(null);
     setHasClickedPhoto(true);
     setAutoPlayActive(true);
-    const currentIdx = focusedPhotoId !== null ? photos.findIndex((p) => p.id === focusedPhotoId) : -1;
-    const startIdx = currentIdx >= 0 ? currentIdx : 0;
+    const startIdx =
+      focusedPhotoIds.length > 0
+        ? Math.max(0, Math.min(SLIDE_GROUPS.length - 1, autoIndexRef.current))
+        : 0;
     autoIndexRef.current = startIdx;
-    setFocusedPhotoId(photos[startIdx]?.id ?? 1);
-  }, [autoPlayActive, focusedPhotoId, photos]);
+    setFocusedPhotoIds(SLIDE_GROUPS[startIdx].ids);
+  }, [autoPlayActive, focusedPhotoIds.length]);
 
-  const handleStepPhoto = useCallback(
-    (dir: -1 | 1) => {
-      if (photos.length === 0) return;
-      const idx = focusedPhotoId !== null ? photos.findIndex((p) => p.id === focusedPhotoId) : 0;
-      const nextIdx = (idx + dir + photos.length) % photos.length;
-      autoIndexRef.current = nextIdx;
-      setFocusedPhotoId(photos[nextIdx].id);
-    },
-    [focusedPhotoId, photos]
-  );
+  const handleStepPhoto = useCallback((dir: -1 | 1) => {
+    const nextIdx = (autoIndexRef.current + dir + SLIDE_GROUPS.length) % SLIDE_GROUPS.length;
+    autoIndexRef.current = nextIdx;
+    setFocusedPhotoIds(SLIDE_GROUPS[nextIdx].ids);
+  }, []);
 
   const handleUpdateCaption = useCallback((id: number, caption: string) => {
     setPhotos((prev) => {
@@ -345,12 +367,12 @@ export default function App() {
     });
   }, []);
 
-  // Reveal the scene and begin the 10-second full Christmas tree panorama timer
+  // Reveal the scene and begin the 5-second full Christmas tree panorama timer
   const handleLetterOpened = useCallback(() => {
     setLetterOpened(true);
     setHasClickedPhoto(false);
     setAutoPlayActive(false);
-    setFocusedPhotoId(null);
+    setFocusedPhotoIds([]);
     setPanoramaCountdown(PANORAMA_WAIT_SECONDS);
   }, []);
 
@@ -358,7 +380,7 @@ export default function App() {
     setManagerOpen(false);
     setPositionOpen(false);
     setEndingLetterOpen(false);
-    setFocusedPhotoId(null);
+    setFocusedPhotoIds([]);
     setAutoPlayActive(false);
     setHasClickedPhoto(false);
     setPanoramaCountdown(PANORAMA_WAIT_SECONDS);
@@ -369,7 +391,7 @@ export default function App() {
     setManagerOpen(false);
     setPositionOpen(false);
     setAutoPlayActive(false);
-    setFocusedPhotoId(null);
+    setFocusedPhotoIds([]);
     setEndingLetterOpen(true);
   }, []);
 
@@ -380,9 +402,9 @@ export default function App() {
     setHasClickedPhoto(true);
     setPanoramaCountdown(null);
     autoIndexRef.current = 0;
-    setFocusedPhotoId(photos[0]?.id ?? 1);
+    setFocusedPhotoIds(SLIDE_GROUPS[0].ids);
     setAutoPlayActive(true);
-  }, [photos]);
+  }, []);
 
   // MediaPipe Hand Gesture Control
   const { handState, videoRef, overlayRef, startCamera, stopCamera, clearError } = useHandGesture({
@@ -414,10 +436,10 @@ export default function App() {
       } else if (e.key === 'Escape') {
         if (endingLetterOpen) setEndingLetterOpen(false);
         else if (managerOpen) setManagerOpen(false);
-        else if (focusedPhotoId !== null) handleClearFocus();
-      } else if (e.key === 'ArrowRight' && focusedPhotoId !== null) {
+        else if (focusedPhotoIds.length > 0) handleClearFocus();
+      } else if (e.key === 'ArrowRight' && focusedPhotoIds.length > 0) {
         handleStepPhoto(1);
-      } else if (e.key === 'ArrowLeft' && focusedPhotoId !== null) {
+      } else if (e.key === 'ArrowLeft' && focusedPhotoIds.length > 0) {
         handleStepPhoto(-1);
       } else if (e.key === ' ') {
         e.preventDefault();
@@ -426,12 +448,43 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [endingLetterOpen, managerOpen, focusedPhotoId, handleClearFocus, handleStepPhoto]);
+  }, [endingLetterOpen, managerOpen, focusedPhotoIds.length, handleClearFocus, handleStepPhoto]);
 
   const focusedPhoto = useMemo(
-    () => (focusedPhotoId !== null ? photos.find((p) => p.id === focusedPhotoId) ?? null : null),
-    [focusedPhotoId, photos]
+    () =>
+      focusedPhotoIds.length > 0
+        ? photos.find((p) => p.id === focusedPhotoIds[0]) ?? null
+        : null,
+    [focusedPhotoIds, photos]
   );
+
+  const activeGroup = useMemo(
+    () =>
+      focusedPhotoIds.length > 1
+        ? SLIDE_GROUPS.find(
+            (g) =>
+              g.ids.length === focusedPhotoIds.length &&
+              g.ids.every((id, i) => id === focusedPhotoIds[i])
+          ) ?? null
+        : null,
+    [focusedPhotoIds]
+  );
+
+  const isGroupFocused = focusedPhotoIds.length > 1;
+  const activeStepNumber = useMemo(() => {
+    const idx = SLIDE_GROUPS.findIndex(
+      (g) =>
+        g.ids.length === focusedPhotoIds.length &&
+        g.ids.every((id, i) => id === focusedPhotoIds[i])
+    );
+    return idx >= 0 ? idx + 1 : null;
+  }, [focusedPhotoIds]);
+
+  const activeStepLabel = isGroupFocused
+    ? `${String(activeStepNumber ?? 1).padStart(2, '0')} / ${String(SLIDE_GROUPS.length).padStart(2, '0')} · ${activeGroup?.label ?? '合影展示'}`
+    : activeStepNumber !== null
+      ? `${String(activeStepNumber).padStart(2, '0')} / ${String(SLIDE_GROUPS.length).padStart(2, '0')}`
+      : undefined;
 
   const shortTrackLabel = isCustomMusic ? musicName : DEFAULT_MUSIC_LABEL;
 
@@ -443,7 +496,7 @@ export default function App() {
           mode={mode}
           photos={photos}
           showPhotos={showPhotos}
-          focusedPhotoId={focusedPhotoId}
+          focusedPhotoIds={focusedPhotoIds}
           handState={handState}
           treeOffset={treeOffset}
           onSelectPhoto={handleSelectPhoto}
@@ -504,12 +557,14 @@ export default function App() {
         />
       )}
 
-      {/* Editable caption bar directly beneath focused Polaroid */}
+      {/* Editable caption bar directly beneath focused Polaroid or group showcase */}
       {letterOpened && focusedPhoto && !endingLetterOpen && (
         <FocusedCaptionBar
           photo={focusedPhoto}
           total={photos.length}
-          isLastPhoto={focusedPhoto.id === photos[photos.length - 1]?.id}
+          stepLabel={activeStepLabel}
+          isGroup={isGroupFocused}
+          isLastPhoto={!isGroupFocused && focusedPhoto.id === photos[photos.length - 1]?.id}
           autoPlaying={autoPlayActive}
           onUpdateCaption={handleUpdateCaption}
           onReplaceImage={handleReplaceImage}
@@ -547,7 +602,7 @@ export default function App() {
             setShowPhotos((prev) => {
               const next = !prev;
               if (!next) {
-                setFocusedPhotoId(null);
+                setFocusedPhotoIds([]);
                 setAutoPlayActive(false);
               }
               return next;
@@ -562,7 +617,7 @@ export default function App() {
           }}
           positionOpen={positionOpen}
           onTogglePosition={() => {
-            setFocusedPhotoId(null);
+            setFocusedPhotoIds([]);
             setAutoPlayActive(false);
             setPositionOpen((prev) => !prev);
           }}
@@ -587,7 +642,7 @@ export default function App() {
           setHasClickedPhoto(true);
           setPanoramaCountdown(null);
           setAutoPlayActive(false);
-          setFocusedPhotoId(id);
+          setFocusedPhotoIds([id]);
         }}
         onUpdateCaption={handleUpdateCaption}
         onReplaceImage={handleReplaceImage}
