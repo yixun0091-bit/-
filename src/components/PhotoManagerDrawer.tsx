@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Cloud, Eye, FileText, ImagePlus, LogOut, Mail, Music, RotateCcw, Upload, X } from 'lucide-react';
+import { Eye, FileText, ImagePlus, Mail, Music, RotateCcw, Upload, X } from 'lucide-react';
 import type { PhotoItem } from '../types';
 
 interface PhotoManagerDrawerProps {
@@ -17,12 +17,6 @@ interface PhotoManagerDrawerProps {
   onResetMusic: () => void;
   onReplayLetter?: () => void;
   onOpenEndingLetter?: () => void;
-  isOwnerSignedIn?: boolean;
-  ownerEmail?: string | null;
-  cloudStatus?: 'idle' | 'syncing' | 'saved' | 'error';
-  cloudMessage?: string;
-  onPublishToCloud?: () => void;
-  onSignOutCloud?: () => void;
 }
 
 export function PhotoManagerDrawer({
@@ -40,12 +34,6 @@ export function PhotoManagerDrawer({
   onResetMusic,
   onReplayLetter,
   onOpenEndingLetter,
-  isOwnerSignedIn,
-  ownerEmail,
-  cloudStatus,
-  cloudMessage,
-  onPublishToCloud,
-  onSignOutCloud,
 }: PhotoManagerDrawerProps) {
   const musicInputRef = useRef<HTMLInputElement>(null);
 
@@ -81,55 +69,6 @@ export function PhotoManagerDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto custom-scrollbar px-5 py-4 space-y-6">
-          {/* Cloud save & share sync section */}
-          {onPublishToCloud && (
-            <section className="p-3.5 rounded-xl bg-[#041f16] border border-[#e8cf9b]/25">
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <div className="flex items-center gap-2 text-sm text-[#e8cf9b] font-medium">
-                  <Cloud className="w-4 h-4" />
-                  云端保存（共享给好友）
-                </div>
-                {isOwnerSignedIn && onSignOutCloud && (
-                  <button
-                    type="button"
-                    onClick={onSignOutCloud}
-                    className="text-[11px] text-[#f4ede0]/55 hover:text-[#e8cf9b] transition-colors flex items-center gap-1"
-                  >
-                    <LogOut className="w-3 h-3" />
-                    退出
-                  </button>
-                )}
-              </div>
-              <p className="text-[11px] text-[#f4ede0]/62 leading-relaxed mb-3">
-                {isOwnerSignedIn
-                  ? `已登录（${ownerEmail ?? ''}），之后的修改会自动同步，也可点击下方立即发布全部照片与信纸。`
-                  : '登录创建者 Google 账号并点击同步，其他人打开分享链接即可看到你替换的照片、所有文字和结尾信纸。'}
-              </p>
-              <button
-                type="button"
-                disabled={cloudStatus === 'syncing'}
-                onClick={onPublishToCloud}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#e8cf9b] text-[#01130e] text-xs font-medium hover:bg-[#f2dfb0] disabled:opacity-60 transition-colors"
-              >
-                <Cloud className="w-3.5 h-3.5" />
-                {cloudStatus === 'syncing'
-                  ? '正在同步到云端...'
-                  : isOwnerSignedIn
-                    ? '立即同步全部内容到云端'
-                    : '登录并保存发布到云端'}
-              </button>
-              {cloudMessage && (
-                <p
-                  className={`mt-2 text-[11px] ${
-                    cloudStatus === 'error' ? 'text-[#f29e9e]' : 'text-[#7ee0b4]'
-                  }`}
-                >
-                  {cloudMessage}
-                </p>
-              )}
-            </section>
-          )}
-
           {/* Background music section */}
           <section className="pb-5 border-b border-[#e8cf9b]/15">
             <div className="flex items-center justify-between mb-2">

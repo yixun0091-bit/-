@@ -1,9 +1,9 @@
 import type { EndingLetterContent, PhotoItem, TitlePlacement, TreeOffset } from '../types';
 import { DEFAULT_PHOTOS } from '../data/defaultPhotos';
 
-const STORAGE_KEY_CAPTIONS = 'galaxy_xmas_captions_v2';
+const STORAGE_KEY_CAPTIONS = 'galaxy_xmas_captions_v3';
 const STORAGE_KEY_LAYOUT = 'galaxy_xmas_layout_v1';
-const STORAGE_KEY_ENDING_LETTER = 'galaxy_xmas_ending_letter_v1';
+const STORAGE_KEY_ENDING_LETTER = 'galaxy_xmas_ending_letter_v2';
 const PHOTO_KEY_PREFIX = 'v2_';
 const DB_NAME = 'galaxy_xmas_media_v1';
 const STORE_PHOTOS = 'photos';
@@ -231,9 +231,9 @@ export function saveLayout(treeOffset: TreeOffset, titlePlacement: TitlePlacemen
 }
 
 export const DEFAULT_ENDING_LETTER: EndingLetterContent = {
-  salutation: '亲爱的 Annie：',
-  body: '翻看完这一张张照片，好像又和你一起走过了一遍那些闪闪发光的日子。\n\n从炭火微暖的冬夜，到风吹过的辽阔草原，再到摩尔曼斯克雨天与手心里的绿色极光——只要身边有你，连普通的每一天都值得被郑重收藏。\n\n点击「编辑文字」，可以把这段话换成你最想说的心里话。愿新的一年，我们继续一起去看更多风景，圣诞快乐！',
-  signature: '永远有我在',
+  salutation: 'Annie你好：',
+  body: '翻看完这一张张照片，好像又和你一起走过了一遍那些闪闪发光的日子。\n\n从炭火微暖的冬夜，到风吹过的辽阔草原，再到摩尔曼斯克雨天与手心里的绿色极光，以这封信为我们的相识做个收尾。\n\n本来有好多话想说的，写了又删最后一个字也没留。原来真的一夜之间会想清楚很多事，过去想知道原因，现在的我已经不需要知道了，不是因为过去不重要，而是因为它已经发生了。\n\n细腻，真诚，勇敢且纯真，这就是我的底色；\n我不会改变，终有一天你会知道；\n你很难，再遇到下一个这样的人。\n\n祝你遇到你所爱的那个人',
+  signature: '',
   dateText: '2026 · 圣诞夜',
 };
 

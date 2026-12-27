@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Cloud, Pencil, RotateCcw, Sparkles, X } from 'lucide-react';
+import { Check, Pencil, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { EndingLetterContent } from '../types';
 
 interface EndingLetterModalProps {
@@ -8,10 +8,6 @@ interface EndingLetterModalProps {
   onChange: (next: EndingLetterContent) => void;
   onReplaySlideshow: () => void;
   onClose: () => void;
-  isOwnerSignedIn?: boolean;
-  cloudStatus?: 'idle' | 'syncing' | 'saved' | 'error';
-  cloudMessage?: string;
-  onPublishToCloud?: () => void;
 }
 
 export function EndingLetterModal({
@@ -20,10 +16,6 @@ export function EndingLetterModal({
   onChange,
   onReplaySlideshow,
   onClose,
-  isOwnerSignedIn,
-  cloudStatus,
-  cloudMessage,
-  onPublishToCloud,
 }: EndingLetterModalProps) {
   const [editing, setEditing] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -50,7 +42,7 @@ export function EndingLetterModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-[600px] rounded-[12px] shadow-[0_30px_90px_rgba(0,0,0,0.68),0_0_0_1px_rgba(212,175,90,0.36)] overflow-hidden"
+        className="relative w-full max-w-[600px] max-h-[90vh] overflow-y-auto rounded-[12px] shadow-[0_30px_90px_rgba(0,0,0,0.68),0_0_0_1px_rgba(212,175,90,0.36)]"
         style={{
           background:
             'linear-gradient(165deg, #fcf8ee 0%, #f5ecda 55%, #ece0c8 100%)',
@@ -107,7 +99,7 @@ export function EndingLetterModal({
               className="mb-4 text-xl sm:text-[22px] text-[#2d2115] tracking-[0.06em] cursor-text"
               style={{ fontFamily: 'var(--font-display)' }}
             >
-              {content.salutation || '亲爱的 Annie：'}
+              {content.salutation || 'Annie你好：'}
             </h2>
           )}
 
@@ -125,8 +117,8 @@ export function EndingLetterModal({
                 ref={textareaRef}
                 value={content.body}
                 onChange={(e) => onChange({ ...content, body: e.target.value })}
-                rows={8}
-                maxLength={1200}
+                rows={12}
+                maxLength={1600}
                 placeholder="在这里写下你想说的话..."
                 className="w-full min-h-[256px] bg-transparent text-[15px] sm:text-base leading-[32px] tracking-[0.04em] text-[#3a2b1c] placeholder:text-[#9c8468]/60 outline-none resize-none py-1"
                 style={{ fontFamily: 'var(--font-display)' }}
@@ -171,30 +163,30 @@ export function EndingLetterModal({
                 title="点击编辑署名与日期"
                 className="text-right cursor-text"
               >
-                <p
-                  className="text-base sm:text-lg text-[#2d2115] tracking-[0.08em]"
-                  style={{ fontFamily: 'var(--font-display)' }}
-                >
-                  {content.signature}
-                </p>
-                <p className="text-xs tracking-[0.16em] text-[#836640] mt-0.5">
-                  {content.dateText}
-                </p>
+                {content.signature && (
+                  <p
+                    className="text-base sm:text-lg text-[#2d2115] tracking-[0.08em]"
+                    style={{ fontFamily: 'var(--font-display)' }}
+                  >
+                    {content.signature}
+                  </p>
+                )}
+                {content.dateText && (
+                  <p className="text-xs tracking-[0.16em] text-[#836640] mt-0.5">
+                    {content.dateText}
+                  </p>
+                )}
               </div>
             )}
           </div>
 
           {/* Bottom actions */}
           <div className="mt-7 pt-4 border-t border-[#b89249]/25 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-[11px] text-[#8b6f47]/85">
-              {cloudMessage
-                ? cloudMessage
-                : editing
-                  ? '修改自动保存到本地；点击「发布到云端」可同步给所有打开链接的人'
-                  : '点击信纸任意文字即可编辑'}
+            <span className="text-[11px] text-[#8b6f47]/80">
+              {editing ? '内容实时自动保存到浏览器本地' : '点击信纸任意文字即可编辑'}
             </span>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
               {editing ? (
                 <button
                   type="button"
@@ -212,22 +204,6 @@ export function EndingLetterModal({
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   编辑信纸
-                </button>
-              )}
-
-              {onPublishToCloud && (
-                <button
-                  type="button"
-                  disabled={cloudStatus === 'syncing'}
-                  onClick={onPublishToCloud}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#a87e34] text-[#fffaf0] text-xs font-medium hover:bg-[#966e2a] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Cloud className="w-3.5 h-3.5" />
-                  {cloudStatus === 'syncing'
-                    ? '同步中...'
-                    : isOwnerSignedIn
-                      ? '发布到云端'
-                      : '登录并发布'}
                 </button>
               )}
 

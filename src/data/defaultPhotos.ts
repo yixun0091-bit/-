@@ -1,103 +1,123 @@
 import type { PhotoItem } from '../types';
 
-function resolveMediaUrl(file: string): string {
-  const rel = `media/${file}`;
-  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    return new URL(rel, document.baseURI).href;
+function resolveMediaUrl(relativePath: string): string {
+  if (typeof document !== 'undefined' && document.baseURI) {
+    return new URL(relativePath, document.baseURI).href;
   }
-  return `${import.meta.env.BASE_URL}${rel}`;
+  return `${import.meta.env.BASE_URL}${relativePath}`;
 }
 
 export const DEFAULT_PHOTOS: PhotoItem[] = [
   {
     id: 1,
     filename: '1.jpg',
-    defaultUrl: resolveMediaUrl('01.jpg'),
-    caption: '黑白胶片里的搞怪瞬间',
-    subtitle: 'NO.01 · 默契抓拍',
+    defaultUrl: resolveMediaUrl('media/01.jpg'),
+    caption: '',
+    subtitle: '',
   },
   {
     id: 2,
     filename: '2.jpg',
-    defaultUrl: resolveMediaUrl('02.jpg'),
-    caption: '冬夜炭火与温暖烟火气',
-    subtitle: 'NO.02 · 围炉时光',
+    defaultUrl: resolveMediaUrl('media/02.jpg'),
+    caption: '',
+    subtitle: '',
   },
   {
     id: 3,
     filename: '4.jpg',
-    defaultUrl: resolveMediaUrl('03.jpg'),
-    caption: '涂抹出紫红与绿的原野',
-    subtitle: 'NO.03 · 共同画作',
+    defaultUrl: resolveMediaUrl('media/03.jpg'),
+    caption: '',
+    subtitle: '',
   },
   {
     id: 4,
     filename: '5.jpg',
-    defaultUrl: resolveMediaUrl('04.jpg'),
-    caption: '夜色里安静生长的小树',
-    subtitle: 'NO.04 · 河畔微光',
+    defaultUrl: resolveMediaUrl('media/04.jpg'),
+    caption: '',
+    subtitle: '',
   },
   {
     id: 5,
     filename: '6.jpg',
-    defaultUrl: resolveMediaUrl('05.jpg'),
-    caption: '一束温柔的粉白花束',
-    subtitle: 'NO.05 · 浪漫心意',
+    defaultUrl: resolveMediaUrl('media/05.jpg'),
+    caption: '',
+    subtitle: '',
   },
   {
     id: 6,
     filename: '7.jpg',
-    defaultUrl: resolveMediaUrl('06.jpg'),
-    caption: '睡颜是最安静的风景',
-    subtitle: 'NO.06 · 安心一刻',
+    defaultUrl: resolveMediaUrl('media/06.jpg'),
+    caption: '',
+    subtitle: '',
   },
   {
     id: 7,
     filename: '8.jpg',
-    defaultUrl: resolveMediaUrl('07.jpg'),
-    caption: '金色鱼群与灿烂笑脸',
-    subtitle: 'NO.07 · 流光之夜',
+    defaultUrl: resolveMediaUrl('media/07.jpg'),
+    caption: '',
+    subtitle: '',
   },
   {
     id: 8,
     filename: '9.jpg',
-    defaultUrl: resolveMediaUrl('08.jpg'),
-    caption: '在辽阔草原张开双臂',
-    subtitle: 'NO.08 · 草原微风',
+    defaultUrl: resolveMediaUrl('media/08.jpg'),
+    caption: '',
+    subtitle: '',
   },
   {
     id: 9,
     filename: '10.jpg',
-    defaultUrl: resolveMediaUrl('09.jpg'),
-    caption: '橙色外套与草垛奇遇',
-    subtitle: 'NO.09 · 玩心瞬间',
+    defaultUrl: resolveMediaUrl('media/09.jpg'),
+    caption: '',
+    subtitle: '',
   },
   {
     id: 10,
     filename: '11.jpg',
-    defaultUrl: resolveMediaUrl('10.jpg'),
-    caption: '海风吹乱头发也值得记录',
-    subtitle: 'NO.10 · 北冰洋岸边',
+    defaultUrl: resolveMediaUrl('media/10.jpg'),
+    caption: '',
+    subtitle: '',
   },
   {
     id: 11,
     filename: '12.jpg',
-    defaultUrl: resolveMediaUrl('11.jpg'),
-    caption: '一起在旷野策马举手',
-    subtitle: 'NO.11 · 自由草原',
+    defaultUrl: resolveMediaUrl('media/11.jpg'),
+    caption: '',
+    subtitle: '',
   },
   {
     id: 12,
     filename: '13.jpg',
-    defaultUrl: resolveMediaUrl('12.jpg'),
-    caption: '68°58\'N 摩尔曼斯克雨天',
-    subtitle: 'NO.12 · 北极圈坐标',
+    defaultUrl: resolveMediaUrl('media/12.jpg'),
+    caption: '',
+    subtitle: '',
   },
   {
     id: 13,
     filename: '14.jpg',
-    defaultUrl: resolveMediaUrl('13.jpg'),
-    caption: '把整片绿色极光握在手心',
-    subtitle: 'NO.13 · 欧若拉之夜',
+    defaultUrl: resolveMediaUrl('media/13.jpg'),
+    caption: '',
+    subtitle: '',
+  },
+  {
+    id: 14,
+    filename: '15.jpg',
+    defaultUrl: resolveMediaUrl('media/14.jpg'),
+    caption: '',
+    subtitle: '',
+  },
+  {
+    id: 15,
+    filename: '16.jpg',
+    defaultUrl: resolveMediaUrl('media/15.jpg'),
+    caption: '',
+    subtitle: '',
+  },
+  {
+    id: 16,
+    filename: '17.jpg',
+    defaultUrl: resolveMediaUrl('media/16.jpg'),
+    caption: '',
+    subtitle: '',
   },
 ];

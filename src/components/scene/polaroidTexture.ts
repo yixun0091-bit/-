@@ -37,37 +37,34 @@ export function createPolaroidPaperTexture(
   ctx.lineWidth = 3;
   ctx.strokeRect(30, 34, width - 60, width - 60);
 
-  // Quiet top edge index mark
-  ctx.fillStyle = 'rgba(92, 78, 58, 0.42)';
-  ctx.font = '500 15px "DM Sans", "Noto Sans SC", sans-serif';
-  ctx.textAlign = 'right';
-  ctx.fillText(filename.replace(/\.[^.]+$/, ''), width - 32, 24);
+  // Only draw caption & subtitle when provided (no placeholder or filename clutter)
+  const cleanCaption = caption.trim();
+  const cleanSubtitle = subtitle.trim();
+  if (cleanCaption) {
+    ctx.fillStyle = '#2a2218';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
 
-  // Caption line inside Polaroid bottom chin
-  const cleanCaption = caption.trim() || '点击编辑这段回忆';
-  ctx.fillStyle = '#2a2218';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  // Fit caption cleanly within frame width
-  let fontSize = 31;
-  ctx.font = `600 ${fontSize}px "Noto Serif SC", "Cormorant Garamond", Georgia, serif`;
-  while (ctx.measureText(cleanCaption).width > width - 68 && fontSize > 19) {
-    fontSize -= 2;
+    let fontSize = 31;
     ctx.font = `600 ${fontSize}px "Noto Serif SC", "Cormorant Garamond", Georgia, serif`;
+    while (ctx.measureText(cleanCaption).width > width - 68 && fontSize > 19) {
+      fontSize -= 2;
+      ctx.font = `600 ${fontSize}px "Noto Serif SC", "Cormorant Garamond", Georgia, serif`;
+    }
+    ctx.fillText(cleanCaption, width / 2, cleanSubtitle ? 540 : 562);
   }
-  ctx.fillText(cleanCaption, width / 2, 540);
 
-  // Subtle subtitle below caption
-  if (subtitle.trim()) {
+  if (cleanSubtitle) {
     ctx.fillStyle = 'rgba(98, 82, 58, 0.65)';
     ctx.font = '500 18px "DM Sans", "Noto Sans SC", sans-serif';
-    ctx.fillText(subtitle.trim(), width / 2, 586);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(cleanSubtitle, width / 2, 586);
   }
 
   // Thin bottom gold foil hairline accent
   ctx.fillStyle = 'rgba(186, 148, 72, 0.45)';
-  ctx.fillRect(width / 2 - 36, 611, 72, 2);
+  ctx.fillRect(width / 2 - 36, cleanCaption || cleanSubtitle ? 611 : 574, 72, 2);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

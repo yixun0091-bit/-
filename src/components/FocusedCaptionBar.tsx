@@ -48,21 +48,21 @@ export function FocusedCaptionBar({
   }, [editing]);
 
   const commit = () => {
-    onUpdateCaption(photo.id, draft.trim() || photo.caption);
+    onUpdateCaption(photo.id, draft.trim());
     setEditing(false);
     onEditFocusChange(false);
   };
 
+  const hasCaption = Boolean(photo.caption.trim());
+
   return (
-    <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-30 w-[min(560px,92vw)] pointer-events-auto">
-      <div className="bg-[#031912]/90 border border-[#e8cf9b]/25 rounded-xl px-4 py-3 shadow-2xl">
-        <div className="flex items-center justify-between gap-3 mb-2">
+    <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-30 w-[min(420px,92vw)] pointer-events-auto">
+      <div className="bg-[#031912]/90 border border-[#e8cf9b]/25 rounded-xl px-4 py-2.5 shadow-2xl">
+        <div className={`flex items-center justify-between gap-3 ${editing || hasCaption ? 'mb-2' : ''}`}>
           <div className="flex items-center gap-2 text-xs text-[#e8cf9b]/75 tabular-nums min-w-0">
             <span className="whitespace-nowrap">
               {String(photo.id).padStart(2, '0')} / {String(total).padStart(2, '0')}
             </span>
-            <span aria-hidden="true">·</span>
-            <span className="truncate">{photo.filename}</span>
             {autoPlaying && !editing && (
               <>
                 <span aria-hidden="true">·</span>
@@ -148,7 +148,7 @@ export function FocusedCaptionBar({
               保存
             </button>
           </div>
-        ) : (
+        ) : hasCaption ? (
           <button
             type="button"
             onClick={() => {
@@ -168,7 +168,7 @@ export function FocusedCaptionBar({
               编辑文字
             </span>
           </button>
-        )}
+        ) : null}
 
         <input
           ref={fileRef}

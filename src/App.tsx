@@ -25,18 +25,6 @@ import { FocusedCaptionBar } from './components/FocusedCaptionBar';
 import { PhotoManagerDrawer } from './components/PhotoManagerDrawer';
 import { GesturePreview } from './components/GesturePreview';
 import { SceneErrorBoundary } from './components/SceneErrorBoundary';
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import { auth } from './firebase';
-import {
-  compressImageToDataUrl,
-  fetchSharedTreeData,
-  isVerifiedOwner,
-  publishAllToCloud,
-  publishTreeMeta,
-  publishTreePhoto,
-  signInOwnerWithGoogle,
-  signOutOwner,
-} from './utils/cloudSync';
 import { PositionPopover } from './components/PositionPopover';
 import { LetterIntroOverlay } from './components/LetterIntroOverlay';
 import { EndingLetterModal } from './components/EndingLetterModal';
@@ -58,14 +46,6 @@ export default function App() {
   const [letterOpened, setLetterOpened] = useState(false);
   const [endingLetterOpen, setEndingLetterOpen] = useState(false);
   const [endingLetter, setEndingLetter] = useState<EndingLetterContent>(() => loadEndingLetter());
-
-  // Cloud persistence state (public read for all link viewers; verified owner writes/publishes)
-  const [authUser, setAuthUser] = useState<User | null>(null);
-  const [cloudStatus, setCloudStatus] = useState<'idle' | 'syncing' | 'saved' | 'error'>('idle');
-  const [cloudMessage, setCloudMessage] = useState<string>('');
-  const metaSyncTimerRef = useRef<number | null>(null);
-  const captionSyncTimersRef = useRef<Map<number, number>>(new Map());
-  const isOwnerSignedIn = isVerifiedOwner(authUser);
 
   // Editable 3D tree position & draggable/editable title text
   const initialLayout = useMemo(() => loadSavedLayout(), []);
@@ -129,57 +109,11 @@ export default function App() {
     };
   }, [isDraggingTitle]);
 
-  // Track Firebase Auth user for owner publishing permissions
+  // Hydrate persisted captions, replaced photos, and uploaded audio
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (user) => {
-      setAuthUser(user);
+    void hydrateInitialPhotos().then((loaded) => {
+      setPhotos(loaded);
     });
-    return () => unsub();
-  }, []);
-
-  // Hydrate persisted captions, replaced photos, and uploaded audio, then overlay published cloud data
-  useEffect(() => {
-    let active = true;
-    const loadAll = async () => {
-      const localPhotos = await hydrateInitialPhotos();
-      if (!active) return;
-      setPhotos(localPhotos);
-
-      try {
-        const snapshot = await fetchSharedTreeData();
-        if (!active) return;
-
-        if (snapshot.hasMeta) {
-          if (snapshot.titleText) {
-            setTitlePlacement((prev) => ({ ...prev, text: snapshot.titleText! }));
-          }
-          if (snapshot.endingLetter) {
-            setEndingLetter(snapshot.endingLetter);
-          }
-        }
-
-        if (Object.keys(snapshot.photoOverrides).length > 0) {
-          setPhotos((prev) =>
-            prev.map((p) => {
-              const ov = snapshot.photoOverrides[p.id];
-              if (!ov) return p;
-              return {
-                ...p,
-                caption: ov.caption || p.caption,
-                subtitle: ov.subtitle || p.subtitle,
-                customUrl: ov.imageDataUrl ? ov.imageDataUrl : p.customUrl ?? null,
-              };
-            })
-          );
-        }
-      } catch {
-        // Keep local/default state smoothly if cloud read fails
-      }
-    };
-    void loadAll();
-    return () => {
-      active = false;
-    };
   }, []);
 
   // Initialize audio engine & attempt default autoplay (with silent unlock on first interaction)
@@ -324,161 +258,33 @@ export default function App() {
     [focusedPhotoId, photos]
   );
 
-  const scheduleMetaSync = useCallback(
-    (nextTitle: string, nextLetter: EndingLetterContent) => {
-      if (!isVerifiedOwner(auth.currentUser)) return;
-      if (metaSyncTimerRef.current !== null) {
-        window.clearTimeout(metaSyncTimerRef.current);
-      }
-      setCloudStatus('syncing');
-      metaSyncTimerRef.current = window.setTimeout(() => {
-        void publishTreeMeta({ titleText: nextTitle, endingLetter: nextLetter })
-          .then(() => {
-            setCloudStatus('saved');
-            setCloudMessage('已同步到云端');
-          })
-          .catch(() => {
-            setCloudStatus('error');
-            setCloudMessage('云端同步失败，请稍后重试');
-          });
-      }, 1200);
-    },
-    []
-  );
-
-  useEffect(() => {
-    return () => {
-      if (metaSyncTimerRef.current !== null) {
-        window.clearTimeout(metaSyncTimerRef.current);
-      }
-      captionSyncTimersRef.current.forEach((id) => window.clearTimeout(id));
-      captionSyncTimersRef.current.clear();
-    };
-  }, []);
-
   const handleUpdateCaption = useCallback((id: number, caption: string) => {
     setPhotos((prev) => {
       const next = prev.map((p) => (p.id === id ? { ...p, caption } : p));
       saveCaptions(next);
-      const updated = next.find((p) => p.id === id);
-      if (updated && isVerifiedOwner(auth.currentUser)) {
-        const oldTimer = captionSyncTimersRef.current.get(id);
-        if (oldTimer !== undefined) window.clearTimeout(oldTimer);
-        setCloudStatus('syncing');
-        const t = window.setTimeout(() => {
-          void publishTreePhoto(updated)
-            .then(() => {
-              setCloudStatus('saved');
-              setCloudMessage('文字已同步到云端');
-            })
-            .catch(() => {
-              setCloudStatus('error');
-              setCloudMessage('同步失败，请稍后重试');
-            });
-        }, 1200);
-        captionSyncTimersRef.current.set(id, t);
-      }
       return next;
     });
   }, []);
 
   const handleReplaceImage = useCallback((id: number, file: File) => {
-    void compressImageToDataUrl(file).then((dataUrl) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : null;
       if (!dataUrl) return;
-      setPhotos((prev) => {
-        const next = prev.map((p) => (p.id === id ? { ...p, customUrl: dataUrl } : p));
-        const updated = next.find((p) => p.id === id);
-        if (updated && isVerifiedOwner(auth.currentUser)) {
-          setCloudStatus('syncing');
-          void publishTreePhoto(updated)
-            .then(() => {
-              setCloudStatus('saved');
-              setCloudMessage('照片已同步到云端');
-            })
-            .catch(() => {
-              setCloudStatus('error');
-              setCloudMessage('照片同步失败，请重试');
-            });
-        }
-        return next;
-      });
+      setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, customUrl: dataUrl } : p)));
       void saveCustomPhoto(id, dataUrl);
-    });
+    };
+    reader.readAsDataURL(file);
   }, []);
 
   const handleResetPhoto = useCallback((id: number) => {
-    setPhotos((prev) => {
-      const next = prev.map((p) => (p.id === id ? { ...p, customUrl: null } : p));
-      const updated = next.find((p) => p.id === id);
-      if (updated && isVerifiedOwner(auth.currentUser)) {
-        setCloudStatus('syncing');
-        void publishTreePhoto(updated)
-          .then(() => {
-            setCloudStatus('saved');
-            setCloudMessage('已恢复默认并同步');
-          })
-          .catch(() => {
-            setCloudStatus('error');
-            setCloudMessage('同步失败，请重试');
-          });
-      }
-      return next;
-    });
+    setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, customUrl: null } : p)));
     void clearCustomPhoto(id);
   }, []);
 
   const handleResetAll = useCallback(() => {
     setPhotos(DEFAULT_PHOTOS);
     void clearAllCustomMedia();
-    if (isVerifiedOwner(auth.currentUser)) {
-      setCloudStatus('syncing');
-      void publishAllToCloud({
-        photos: DEFAULT_PHOTOS,
-        titleText: titlePlacement.text,
-        endingLetter,
-      })
-        .then(() => {
-          setCloudStatus('saved');
-          setCloudMessage('已恢复默认并同步');
-        })
-        .catch(() => {
-          setCloudStatus('error');
-          setCloudMessage('同步失败，请重试');
-        });
-    }
-  }, [titlePlacement.text, endingLetter]);
-
-  const handlePublishToCloud = useCallback(async () => {
-    setCloudStatus('syncing');
-    setCloudMessage('正在保存并同步到云端...');
-    try {
-      let user = auth.currentUser;
-      if (!isVerifiedOwner(user)) {
-        user = await signInOwnerWithGoogle();
-        setAuthUser(user);
-      }
-      if (!isVerifiedOwner(user)) {
-        setCloudStatus('error');
-        setCloudMessage('仅创建者账号可发布到云端');
-        return;
-      }
-      await publishAllToCloud({
-        photos,
-        titleText: titlePlacement.text,
-        endingLetter,
-      });
-      setCloudStatus('saved');
-      setCloudMessage('全部照片、文字与信纸已发布到云端');
-    } catch {
-      setCloudStatus('error');
-      setCloudMessage('登录或保存失败，请重试');
-    }
-  }, [photos, titlePlacement.text, endingLetter]);
-
-  const handleSignOutCloud = useCallback(async () => {
-    await signOutOwner();
-    setCloudStatus('idle');
-    setCloudMessage('');
   }, []);
 
   const handleUploadMusic = useCallback(async (file: File) => {
@@ -724,16 +530,8 @@ export default function App() {
           onChangeTreeOffset={setTreeOffset}
           onResetTreeOffset={() => setTreeOffset(DEFAULT_TREE_OFFSET)}
           titlePlacement={titlePlacement}
-          onChangeTitlePlacement={(next) => {
-            setTitlePlacement(next);
-            if (next.text !== titlePlacement.text) {
-              scheduleMetaSync(next.text, endingLetter);
-            }
-          }}
-          onResetTitlePlacement={() => {
-            setTitlePlacement(DEFAULT_TITLE_PLACEMENT);
-            scheduleMetaSync(DEFAULT_TITLE_PLACEMENT.text, endingLetter);
-          }}
+          onChangeTitlePlacement={setTitlePlacement}
+          onResetTitlePlacement={() => setTitlePlacement(DEFAULT_TITLE_PLACEMENT)}
         />
       )}
 
@@ -805,16 +603,6 @@ export default function App() {
         }}
         onReplayLetter={handleReplayLetter}
         onOpenEndingLetter={handleOpenEndingLetter}
-        isOwnerSignedIn={isOwnerSignedIn}
-        ownerEmail={authUser?.email ?? null}
-        cloudStatus={cloudStatus}
-        cloudMessage={cloudMessage}
-        onPublishToCloud={() => {
-          void handlePublishToCloud();
-        }}
-        onSignOutCloud={() => {
-          void handleSignOutCloud();
-        }}
       />
 
       {/* Editable ending letter paper shown after the last photo */}
@@ -822,16 +610,7 @@ export default function App() {
         <EndingLetterModal
           open={endingLetterOpen}
           content={endingLetter}
-          onChange={(next) => {
-            setEndingLetter(next);
-            scheduleMetaSync(titlePlacement.text, next);
-          }}
-          isOwnerSignedIn={isOwnerSignedIn}
-          cloudStatus={cloudStatus}
-          cloudMessage={cloudMessage}
-          onPublishToCloud={() => {
-            void handlePublishToCloud();
-          }}
+          onChange={setEndingLetter}
           onReplaySlideshow={handleReplaySlideshow}
           onClose={() => setEndingLetterOpen(false)}
         />

@@ -1,15 +1,19 @@
 /**
  * Dual-mode background music engine:
- * 1) Default track: user-uploaded MP3 (/assets/aistudio/____-_____b4b981ac.mp3, 《有我呢》 · 郭一凡)
+ * 1) Default track: user-uploaded MP3 (media/bgm.mp3, 《有我呢》 · 郭一凡)
  *    played via HTML5 <audio> with seamless looping.
  * 2) Custom uploaded audio file (MP3/WAV/M4A/OGG) replacing the default track.
  * 3) Graceful Web Audio chime fallback only if the MP3 ever fails to load/decode.
  */
 
-export const DEFAULT_BGM_URL =
-  typeof window !== 'undefined' && typeof document !== 'undefined'
-    ? new URL('media/bgm.mp3', document.baseURI).href
-    : `${import.meta.env.BASE_URL}media/bgm.mp3`;
+function resolveDefaultBgmUrl(): string {
+  if (typeof document !== 'undefined' && document.baseURI) {
+    return new URL('media/bgm.mp3', document.baseURI).href;
+  }
+  return `${import.meta.env.BASE_URL}media/bgm.mp3`;
+}
+
+export const DEFAULT_BGM_URL = resolveDefaultBgmUrl();
 
 const NOTE_HZ: Record<string, number> = {
   C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.0, A3: 220.0, B3: 246.94,
